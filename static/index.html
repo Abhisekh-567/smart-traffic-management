@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Traffic Management &amp; Emergency Vehicle Routing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🚦</div>
+      <div>
+        <h1>Smart Traffic &amp; Emergency Routing</h1>
+        <p class="subtitle">YOLOv8 Density Control • Adaptive Signals • Green Corridor</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="control-group">
+        <label for="congestionSelect">Traffic Load:</label>
+        <select id="congestionSelect">
+          <option value="low">Low</option>
+          <option value="medium" selected>Medium</option>
+          <option value="peak">Peak</option>
+        </select>
+      </div>
+      <button id="toggleSimBtn" class="btn btn-secondary">Pause</button>
+      <span id="wsStatus" class="status-pill online">● Live</span>
+    </div>
+  </header>
+
+  <nav class="tab-bar">
+    <button class="tab-btn active" data-tab="live">🗺️ Live City Control</button>
+    <button class="tab-btn" data-tab="vision">📷 YOLOv8 Vision Analyzer</button>
+    <button class="tab-btn" data-tab="benchmark">📊 Analytics &amp; Benchmark</button>
+  </nav>
+
+  <section class="kpi-strip">
+    <div class="kpi-card">
+      <span class="kpi-label">Avg Wait Time</span>
+      <span class="kpi-value" id="kpiWait">0.0 s</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Avg Lane Queue</span>
+      <span class="kpi-value" id="kpiQueue">0.0</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Network PCU Load</span>
+      <span class="kpi-value" id="kpiPcu">0.0</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Vehicles Cleared</span>
+      <span class="kpi-value" id="kpiCleared">0</span>
+    </div>
+    <div class="kpi-card accent">
+      <span class="kpi-label">Active Green Corridors</span>
+      <span class="kpi-value" id="kpiPreempt">0</span>
+    </div>
+  </section>
+
+  <!-- TAB 1: LIVE CITY CONTROL -->
+  <main id="tab-live" class="tab-content active">
+    <div class="live-grid">
+      <div class="card map-card">
+        <div class="card-header">
+          <h2>City Intersection Network (Rohtak Corridor)</h2>
+          <div class="legend">
+            <span class="dot green"></span> Low
+            <span class="dot amber"></span> Medium
+            <span class="dot red"></span> High
+            <span class="dot cyan"></span> Green Corridor
+          </div>
+        </div>
+        <div id="map"></div>
+      </div>
+
+      <div class="side-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>🚑 Emergency Preemption</h2>
+          </div>
+          <div class="form-grid">
+            <div>
+              <label>Origin Junction</label>
+              <select id="originSelect"></select>
+            </div>
+            <div>
+              <label>Destination</label>
+              <select id="destSelect"></select>
+            </div>
+            <div>
+              <label>Vehicle Type</label>
+              <select id="vehicleTypeSelect">
+                <option value="ambulance">Ambulance</option>
+                <option value="fire_truck">Fire Truck</option>
+              </select>
+            </div>
+            <div>
+              <label>Routing Algorithm</label>
+              <select id="algoSelect">
+                <option value="astar">A* (A-Star)</option>
+                <option value="dijkstra">Dijkstra</option>
+              </select>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="dispatchBtn" class="btn btn-danger">Dispatch Emergency</button>
+            <button id="clearEmgBtn" class="btn btn-secondary">Clear</button>
+          </div>
+          <div id="emergencyStatusBox" class="emergency-box empty">
+            No active emergency vehicles.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 id="selectedJunctionTitle">Intersection: I1</h2>
+            <span id="junctionModeBadge" class="badge">ADAPTIVE</span>
+          </div>
+          <div class="lane-grid" id="laneGrid"></div>
+          <div class="override-row">
+            <span>Manual Override:</span>
+            <button class="btn-xs" data-override="N">N</button>
+            <button class="btn-xs" data-override="S">S</button>
+            <button class="btn-xs" data-override="E">E</button>
+            <button class="btn-xs" data-override="W">W</button>
+            <button class="btn-xs btn-auto" data-override="AUTO">Auto</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- TAB 2: YOLOV8 VISION ANALYZER -->
+  <main id="tab-vision" class="tab-content">
+    <div class="vision-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2>Upload Intersection Image or Video</h2>
+        </div>
+        <p class="helper-text">
+          Runs <strong>YOLOv8n + OpenCV</strong> to detect cars, motorcycles, buses, and trucks inside 4 lane ROIs, computes PCU congestion scores, and recommends adaptive green-light timings.
+        </p>
+        <div class="upload-box">
+          <input type="file" id="mediaInput" accept="image/*,video/*" />
+          <button id="analyzeBtn" class="btn btn-primary">Run YOLOv8 Detection</button>
+        </div>
+        <div id="visionLoader" class="loader hidden">Running YOLOv8 inference...</div>
+        <div class="preview-wrap">
+          <img id="annotatedPreview" alt="YOLOv8 Annotated Output" class="hidden" />
+          <div id="previewPlaceholder" class="placeholder">Annotated detection output will appear here.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Lane PCU &amp; Recommended Timings</h2>
+        </div>
+        <div id="visionSummary" class="vision-summary">
+          <p class="helper-text">Upload an image or video and click <strong>Run YOLOv8 Detection</strong> to view per-lane vehicle breakdown and adaptive signal durations.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- TAB 3: ANALYTICS & BENCHMARK -->
+  <main id="tab-benchmark" class="tab-content">
+    <div class="bench-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2>Live Network Wait Time &amp; Queue Trend</h2>
+        </div>
+        <canvas id="liveTrendChart" height="140"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Fixed-Timer vs Adaptive PCU Benchmark</h2>
+          <button id="runBenchBtn" class="btn btn-primary">Run Benchmark</button>
+        </div>
+        <canvas id="benchmarkChart" height="140"></canvas>
+        <div id="benchmarkTableWrap" class="table-wrap"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
